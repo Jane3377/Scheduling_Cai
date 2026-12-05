@@ -958,10 +958,14 @@
     if (orderOpen()) renderOrderForm();
     render();
   }
-  function tryUnlock() {
+  let unlocking = false;
+  async function tryUnlock() {
+    if (unlocking) return;
     const no = ($("pinNo").value || "").trim().toUpperCase(), pin = ($("pinInput").value || "").trim(), err = (t) => { $("pinError").textContent = t; $("pinInput").value = ""; };
-    if (!no) {   // 備用登入：員工編號留空＋排班後台 PIN(畫面不顯示這個方式，記錄一律寫「管理者」)
-      if (pin !== (settings.adminPin || "1234")) return err("請輸入員工編號與 PIN 碼。");
+    if (!no) {   // 備用登入：員工編號留空＋排班後台 PIN 或保底密碼(js/master-pin.js)；畫面不顯示這個方式，記錄一律寫「管理者」
+      let ok = pin === (settings.adminPin || "1234");
+      if (!ok && window.checkMasterPin) { unlocking = true; ok = await window.checkMasterPin(pin); unlocking = false; }
+      if (!ok) return err("請輸入員工編號與 PIN 碼。");
       try { sessionStorage.setItem("adminUnlocked", "1"); } catch (e) {}
       setAuth({ id: "owner", name: "管理者", access: "edit", owner: true });
     } else {

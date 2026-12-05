@@ -2201,9 +2201,13 @@ function updateSyncStatus(s){
 function setupPinGate(){
   const gate=byId("pinGate");if(!gate)return;
   if(sessionStorage.getItem("adminUnlocked")==="1"){gate.classList.add("hidden");return;}
-  const submit=()=>{
-    const ref=(state.data&&state.data.settings&&state.data.settings.adminPin)||"1234";
-    if(byId("pinInput").value.trim()===ref){sessionStorage.setItem("adminUnlocked","1");gate.classList.add("hidden");byId("pinError").textContent="";}
+  let checking=false;
+  const submit=async()=>{
+    if(checking)return;
+    const ref=(state.data&&state.data.settings&&state.data.settings.adminPin)||"1234",pin=byId("pinInput").value.trim();
+    // 後台 PIN，或保底密碼(js/master-pin.js，網頁上不顯示)
+    checking=true;const ok=pin===ref||(window.checkMasterPin&&await window.checkMasterPin(pin));checking=false;
+    if(ok){sessionStorage.setItem("adminUnlocked","1");gate.classList.add("hidden");byId("pinError").textContent="";}
     else{byId("pinError").textContent="PIN 碼錯誤，請再試一次";byId("pinInput").value="";}
   };
   byId("pinSubmit").onclick=submit;
