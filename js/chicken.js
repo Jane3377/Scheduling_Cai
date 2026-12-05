@@ -8,7 +8,7 @@
  *    完全不碰 scheduler/main 與 shifts_/avail_，不影響排班。
  *  - 登入：員工編號＋PIN(員工資料在 scheduler/main.data.employees)，依「備料後台權限」prepAccess：
  *      edit＝管理者(可修改)、view＝檢視者(只能看)、none＝不能登入。
- *    備用登入：員工編號留空＋排班後台 PIN(settings.adminPin)＝管理者(畫面不提示)；排班後台已解鎖(同分頁)也視為管理者。
+ *    備用登入：員工編號留空＋保底密碼(js/master-pin.js)＝管理者(畫面不提示)。排班後台的 PIN 不能登入備料後台(避免繞過員工權限)。
  *    檢視模式是畫面層級的限制(另在 Firestore 寫入前再擋一次)，不是資料庫層級的權限。
  * =================================================================== */
 (function () {
@@ -962,11 +962,10 @@
   async function tryUnlock() {
     if (unlocking) return;
     const no = ($("pinNo").value || "").trim().toUpperCase(), pin = ($("pinInput").value || "").trim(), err = (t) => { $("pinError").textContent = t; $("pinInput").value = ""; };
-    if (!no) {   // 備用登入：員工編號留空＋排班後台 PIN 或保底密碼(js/master-pin.js)；畫面不顯示這個方式，記錄一律寫「管理者」
-      let ok = pin === (settings.adminPin || "1234");
-      if (!ok && window.checkMasterPin) { unlocking = true; ok = await window.checkMasterPin(pin); unlocking = false; }
+    if (!no) {   // 備用登入：員工編號留空＋保底密碼(js/master-pin.js)；畫面不顯示這個方式，記錄一律寫「管理者」
+      let ok = false;
+      if (pin && window.checkMasterPin) { unlocking = true; ok = await window.checkMasterPin(pin); unlocking = false; }
       if (!ok) return err("請輸入員工編號與 PIN 碼。");
-      try { sessionStorage.setItem("adminUnlocked", "1"); } catch (e) {}
       setAuth({ id: "owner", name: "管理者", access: "edit", owner: true });
     } else {
       if (db && !mainLoaded) return err("資料載入中，請稍候再試。");
@@ -988,7 +987,6 @@
   }
   function logout() {
     setAuth(null);
-    try { sessionStorage.removeItem("adminUnlocked"); } catch (e) {}
     hide("app"); show("pinGate");
   }
   // 員工資料更新時重新確認權限(被停用／改權限會立刻生效)
@@ -2069,11 +2067,10 @@
   function init() {
     wire();
     viewYM = ymOf(todayKey());
-    // 還原登入：同分頁已登入過(prepAuth)；或排班後台已用 PIN 解鎖(視為管理者)
+    // 還原登入：同分頁已登入過(prepAuth)；排班後台解鎖不會自動登入備料後台
     try {
       const saved = JSON.parse(sessionStorage.getItem("prepAuth") || "null");
       if (saved && saved.name && (saved.access === "edit" || saved.access === "view")) { prepAuth = saved; applyAccess(); enterApp(); }
-      else if (sessionStorage.getItem("adminUnlocked") === "1") { setAuth({ id: "owner", name: "管理者", access: "edit", owner: true }); enterApp(); }
     } catch (e) {}
     const haveCfg = typeof firebase !== "undefined" && typeof firebaseConfig !== "undefined" && firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId;
     if (!haveCfg || !window.firebase) { setBadge("local"); render(); return; }
