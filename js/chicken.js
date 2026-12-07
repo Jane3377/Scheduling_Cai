@@ -43,6 +43,10 @@
   // 登入者：{ id, name, access:"edit"|"view", owner:bool }；存 sessionStorage(關掉 App 就要重新登入，與原本相同)
   let prepAuth = null, employees = [];
   const canEdit = () => !!prepAuth && prepAuth.access === "edit";
+  // 上傳銷售報表：管理者，或「檢視＋上傳報表」(其他一律跟檢視者一樣不能改)
+  const canUpload = () => canEdit() || (!!prepAuth && prepAuth.access === "upload");
+  const ACC_OK = (a) => a === "edit" || a === "upload" || a === "view";
+  let uploadWriting = false;   // 只有「寫入銷售報表」那一次寫入可以放行給上傳者
   function guardEdit() { if (canEdit()) return true; alert("👁 檢視模式不能修改或匯出資料。"); return false; }
   // 後台操作者姓名(記在盤點紀錄、訂購單)：員工登入用本人姓名；備用 PIN 登入記「管理者」
   const actorName = () => (prepAuth && !prepAuth.owner ? prepAuth.name : "管理者");
@@ -474,8 +478,9 @@
     const url = `${IDELIVERY_BASE}?start_time=${encodeURIComponent(ds)}&end_time=${encodeURIComponent(ds)}&period=${period}&store_ids%5B0%5D=${STORE_ID}`;
     window.open(url, "_blank", "noopener");
   }
+  function guardUpload() { if (canUpload()) return true; alert("👁 檢視模式不能上傳報表。"); return false; }
   function openUpload() {
-    if (!guardEdit()) return;
+    if (!guardUpload()) return;
     lastParse = null;
     $("ckFile").value = "";
     $("uploadResult").innerHTML = "";
@@ -508,18 +513,27 @@
   // 目前對照表是否已自訂(與預設不同)→ 只有自訂時才需要逐日存 map，省資料
   function mapIsCustom() { return PIECES.some((pc) => ["leg", "fil", "wing"].some((k) => (partMap[pc] || {})[k] !== DEFAULT_MAP[pc][k])); }
   function saveSales(res, done) {
-    if (!guardEdit()) return;
+    if (!guardUpload()) return;
     if (!db) { done && done(); return; }
-    const ym = ymOf(res.date);
-    // 只有自訂對照表才存當天 map；用預設時不存(並清掉可能殘留的舊 map)
-    const dayRec = { sales: res.sales, parts: res.parts, uploadedAt: Date.now() };
-    dayRec.map = mapIsCustom() ? JSON.parse(JSON.stringify(partMap)) : firebase.firestore.FieldValue.delete();
-    if (res.summary) dayRec.summary = res.summary;   // 全店營業額＋9吋/12吋比薩數量・金額
-    if (res.dough) dayRec.dough = res.dough;         // 餅皮四類實際賣出(9厚/9薄/12厚/12薄)
-    monthRefOf(ym).set({ days: { [res.date]: dayRec }, updatedAt: Date.now() }, { merge: true })
-      .then(() => { if (ym !== viewYM) watchMonth(ym); done && done(); })
-      .catch((err) => { console.error(err); $("uploadResult").innerHTML += `<div class="ck-err">⚠ 儲存失敗：${err.message || err}</div>`; });
+    const ym = ymOf(res.date), ref = monthRefOf(ym);
+    // 這天已經有報表 → 先確認要不要覆蓋(會寫出上次是誰、何時上傳)
+    ref.get().then((snap) => {
+      const ex = snap && snap.data && snap.data() && snap.data().days && snap.data().days[res.date];
+      if (ex && ex.sales && Object.keys(ex.sales).length) {
+        const who = ex.uploadedBy && ex.uploadedBy.name ? ex.uploadedBy.name + " " : "";
+        if (!confirm(`${mdw(res.date)} 已經有報表(${who}${ex.uploadedAt ? fmtAt(ex.uploadedAt) + " " : ""}上傳)，確定要覆蓋嗎？`)) { $("uploadResult").innerHTML = `<div class="ck-err">已取消，沒有覆蓋 ${mdw(res.date)} 的報表。</div>`; return; }
+      }
+      // 只有自訂對照表才存當天 map；用預設時不存(並清掉可能殘留的舊 map)
+      const dayRec = { sales: res.sales, parts: res.parts, uploadedAt: Date.now(), uploadedBy: prepAuth && !prepAuth.owner ? { id: prepAuth.id, name: prepAuth.name } : { name: "管理者" } };
+      dayRec.map = mapIsCustom() ? JSON.parse(JSON.stringify(partMap)) : firebase.firestore.FieldValue.delete();
+      if (res.summary) dayRec.summary = res.summary;   // 全店營業額＋9吋/12吋比薩數量・金額
+      if (res.dough) dayRec.dough = res.dough;         // 餅皮四類實際賣出(9厚/9薄/12厚/12薄)
+      uploadWriting = true;
+      let pr; try { pr = ref.set({ days: { [res.date]: dayRec }, updatedAt: Date.now() }, { merge: true }); } finally { uploadWriting = false; }
+      return pr.then(() => { if (ym !== viewYM) watchMonth(ym); done && done(); });
+    }).catch((err) => { console.error(err); $("uploadResult").innerHTML += `<div class="ck-err">⚠ 儲存失敗：${err.message || err}</div>`; });
   }
+
 
   /* ---------- 記錄叫貨(叫貨單：批發商＋到貨日＋使用日＋狀態流程) ---------- */
   // 到貨與使用的一句話(後台、員工頁統一)：11/18(三) 到貨醃製，供 11/19(四)、11/20(五) 炸烤使用
@@ -880,7 +894,7 @@
       if (!o) html += `<div class="hint" style="margin:2px 2px 12px">這天尚未訂購。</div>`;
       else if (!u) html += `<div class="hint" style="margin:2px 2px 12px">這天尚未上傳銷售，還無法比對實際賣。</div>`;
     }
-    if (hasSales) html += `<div class="cmp-h">當日銷售明細(換算消耗)</div>` + itemTable(rec.sales, rec.parts, rec.map);
+    if (hasSales) html += `<div class="cmp-h">當日銷售明細(換算消耗)${rec.uploadedAt || rec.uploadedBy ? `<small class="ck-upby">${rec.uploadedBy && rec.uploadedBy.name ? esc(rec.uploadedBy.name) + " " : ""}${rec.uploadedAt ? fmtAt(rec.uploadedAt) + " " : ""}上傳</small>` : ""}</div>` + itemTable(rec.sales, rec.parts, rec.map);
     else if (isBiz) html += `<div class="empty-state">這天尚未上傳銷售。</div>`;
     $("detailBody").innerHTML = html;
     const go = $("detailGoOrder"); if (go) go.onclick = () => { hide("detailBackdrop"); const sr = rec.supplyRef; openOrderForm(sr ? sr.od : (orderDayFor(k) || k)); };
@@ -950,10 +964,11 @@
   function applyAccess() {
     const ro = !!prepAuth && !canEdit();
     document.body.classList.toggle("ck-readonly", ro);
-    const bn = $("ckRoBanner"); if (bn) bn.classList.toggle("hidden", !ro);
+    document.body.classList.toggle("ck-can-upload", canUpload());
+    const bn = $("ckRoBanner"); if (bn) { bn.classList.toggle("hidden", !ro); bn.textContent = canUpload() ? "👁 檢視模式：可以查看內容與上傳報表，其他不能修改" : "👁 檢視模式：可以查看所有內容，但不能修改"; }
     const un = $("ckUserName"), ur = $("ckUserRole");
     if (un) un.textContent = prepAuth ? prepAuth.name : "—";
-    if (ur) ur.textContent = prepAuth ? (prepAuth.owner ? "可修改" : canEdit() ? "管理者・可修改" : "檢視者・只能看") : "";
+    if (ur) ur.textContent = prepAuth ? (prepAuth.owner ? "可修改" : canEdit() ? "管理者・可修改" : canUpload() ? "檢視＋上傳報表" : "檢視者・只能看") : "";
     if (ro && allowBackfill) setBackfill(false);
     if (orderOpen()) renderOrderForm();
     render();
@@ -972,7 +987,7 @@
       const e = employees.find((x) => x && x.active && String(x.employeeNo || "").toUpperCase() === no);
       if (!e) return err("找不到此員工編號，如有疑問請洽管理者。");
       if ((e.pin || "0000") !== pin) return err("PIN 碼不正確，如有疑問請洽管理者。");
-      const acc = e.prepAccess === "edit" || e.prepAccess === "view" ? e.prepAccess : "none";
+      const acc = ACC_OK(e.prepAccess) ? e.prepAccess : "none";
       if (acc === "none") return err("你沒有備料後台的權限，請洽管理者。");
       setAuth({ id: e.id, name: e.name, access: acc, owner: false });
     }
@@ -993,7 +1008,7 @@
   function revalidateAuth() {
     if (!prepAuth || prepAuth.owner) return;
     const e = employees.find((x) => x && x.id === prepAuth.id);
-    const acc = e && e.active && (e.prepAccess === "edit" || e.prepAccess === "view") ? e.prepAccess : "none";
+    const acc = e && e.active && ACC_OK(e.prepAccess) ? e.prepAccess : "none";
     if (acc === "none") { logout(); alert("你的備料後台權限已被取消，請洽管理者。"); return; }
     if (acc !== prepAuth.access || e.name !== prepAuth.name) setAuth({ id: e.id, name: e.name, access: acc, owner: false });
   }
@@ -2070,7 +2085,7 @@
     // 還原登入：同分頁已登入過(prepAuth)；排班後台解鎖不會自動登入備料後台
     try {
       const saved = JSON.parse(sessionStorage.getItem("prepAuth") || "null");
-      if (saved && saved.name && (saved.access === "edit" || saved.access === "view")) { prepAuth = saved; applyAccess(); enterApp(); }
+      if (saved && saved.name && ACC_OK(saved.access)) { prepAuth = saved; applyAccess(); enterApp(); }
     } catch (e) {}
     const haveCfg = typeof firebase !== "undefined" && typeof firebaseConfig !== "undefined" && firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId;
     if (!haveCfg || !window.firebase) { setBadge("local"); render(); return; }
@@ -2080,7 +2095,7 @@
     const deny = () => Promise.reject(new Error("檢視模式不能修改資料"));
     [[firebase.firestore.DocumentReference, ["set", "update", "delete"]], [firebase.firestore.WriteBatch, ["commit"]]].forEach(([C, ms]) => {
       if (!C || !C.prototype) return;
-      ms.forEach((m) => { const o = C.prototype[m]; if (typeof o !== "function" || o.__ro) return; const f = function () { return canEdit() ? o.apply(this, arguments) : deny(); }; f.__ro = true; C.prototype[m] = f; });
+      ms.forEach((m) => { const o = C.prototype[m]; if (typeof o !== "function" || o.__ro) return; const f = function () { return (canEdit() || (uploadWriting && canUpload())) ? o.apply(this, arguments) : deny(); }; f.__ro = true; C.prototype[m] = f; });
     });
     mainRef = db.collection(COLL).doc(MAIN);
     setBadge("connecting");

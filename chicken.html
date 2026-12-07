@@ -197,6 +197,8 @@
     .pin-hint { margin-top: 14px; font-size: 13px; color: var(--muted); }
     .ck-ro-banner { background: #eef3fb; border: 1.5px solid #c9d8ef; color: #2c4a73; border-radius: 12px; padding: 10px 14px; font-size: 15px; font-weight: 800; margin-bottom: 14px; }
     body.ck-readonly .edit-only { display: none !important; }
+    body.ck-readonly:not(.ck-can-upload) .upload-only { display: none !important; }
+    .ck-upby { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
     /* 目前登入者＋登出：手機在上方列右邊(點開才有登出)；平板／電腦在左側選單最下面(直接顯示登出) */
     .ck-user { position: relative; flex: 0 0 auto; order: 3; }
     .cu-btn { display: flex; align-items: center; gap: 5px; background: rgba(255,255,255,.1); border: 0; border-radius: 999px; padding: 6px 11px; color: #fff; font-size: 14px; cursor: pointer; max-width: 150px; }
@@ -776,7 +778,7 @@
         <div id="homeCards" class="home-cards"></div>
         <div class="home-actions">
           <button class="edit-only primary-btn" id="ckOrderBtn">🛒 訂購雞肉</button>
-          <button class="edit-only forest-btn" id="ckUploadBtn">⬆ 上傳報表</button>
+          <button class="upload-only forest-btn" id="ckUploadBtn">⬆ 上傳報表</button>
         </div>
       </section>
 
@@ -905,7 +907,7 @@
         <div class="gd-sec">
           <h4>🧭 各頁在哪裡</h4>
           <div class="gd-tools">
-            <div class="gd-tool"><span class="k">🔑 登入與權限</span><span>用<b>員工編號＋PIN</b>登入(和員工專區同一組)。權限在〈排班後台 → 員工 → 編輯 → 備料後台權限〉設定：<b>管理者</b>可上傳報表、訂購、改設定；<b>檢視者</b>只能查看，不能匯出 CSV 或備份(畫面上方會顯示「👁 檢視模式」)；<b>無</b>則不能登入。目前登入的人和「登出」在左側選單最下面(手機在上方右邊，點名字)。</span></div>
+            <div class="gd-tool"><span class="k">🔑 登入與權限</span><span>用<b>員工編號＋PIN</b>登入(和員工專區同一組)。權限在〈排班後台 → 員工 → 編輯 → 備料後台權限〉設定：<b>管理者</b>可上傳報表、訂購、改設定；<b>檢視者</b>只能查看，不能匯出 CSV 或備份(畫面上方會顯示「👁 檢視模式」)；<b>檢視＋上傳報表</b>＝檢視者再加上傳銷售報表(已有報表的日子會先確認是否覆蓋，並記錄上傳者)；<b>無</b>則不能登入。目前登入的人和「登出」在左側選單最下面(手機在上方右邊，點名字)。</span></div>
             <div class="gd-tool"><span class="k">🏠 首頁</span><span>今日建議、訂購雞肉、上傳報表。</span></div>
             <div class="gd-tool"><span class="k">📅 月曆</span><span>雞肉使用／訂購月曆、餅皮月曆、推估準確度。月曆上綠色小標(例如「🍂秋分」)是節氣，只是標示；要標哪些節氣在〈設定 → 節氣標記〉勾選，預設是大暑、秋分、立冬、大寒。</span></div>
             <div class="gd-tool"><span class="k">📋 紀錄</span><span>員工打烊剩餘的填寫紀錄，可切換月份、新增(回填)、更正，會保留修改紀錄。</span></div>
