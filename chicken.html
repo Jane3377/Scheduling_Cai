@@ -738,7 +738,7 @@
   </style>
 </head>
 <body>
-  <!-- 登入：員工編號＋PIN(依備料後台權限)；備用＝員工編號留空＋保底密碼(js/master-pin.js) -->
+  <!-- 登入：員工編號＋PIN(依備料後台權限) -->
   <div id="pinGate" class="pin-gate">
     <div class="pin-card">
       <div class="brand-mark large-mark"><img src="icons/icon-192.svg" alt="蔡叔叔比薩屋" /></div>
@@ -866,7 +866,7 @@
         <div class="gd-sec">
           <h4>🗓️ 每天這樣做</h4>
           <div class="gd-step"><span class="gd-num">1</span><span class="tx"><b>打烊後上傳銷售報表</b>：在〈首頁〉按「⬆ 上傳報表」，上傳大麥系統下載的「餐點銷售狀況」Excel。系統會自動換算當天用掉的 🍗腿／🥩排／🪽翅，以及賣出的餅皮。</span></div>
-          <div class="gd-step"><span class="gd-num">2</span><span class="tx"><b>員工填打烊剩餘</b>：員工在班表系統的「今日打烊剩餘」填雞肉、餅皮剩多少(兩項分開送出)。有人漏填，管理者可在〈紀錄〉回填。</span></div>
+          <div class="gd-step"><span class="gd-num">2</span><span class="tx"><b>員工填打烊剩餘</b>：員工在班表系統的「今日打烊剩餘」填雞肉、餅皮剩多少(兩項分開送出)。有人漏填，可在〈紀錄〉回填。</span></div>
           <div class="gd-step"><span class="gd-num">3</span><span class="tx"><b>看今日建議、訂購雞肉</b>：〈首頁〉的「今日建議」會告訴你今天要不要訂雞肉、餅皮要備多少(今天公休就顯示下一個營業日，點卡片可看推估依據)。按「🛒 訂購雞肉」開訂購單，數字可以改，確認後存起來。也可以由員工在班表系統的「🛒 訂購雞肉」送出(只能改公斤)，後台會同步鎖定並記錄是誰訂的。</span></div>
         </div>
 
@@ -876,7 +876,7 @@
             <div class="gd-tool"><span class="k">① 訂購資訊</span><span>下單日、批發商、到貨日、使用日。到貨日、使用日會照批發商的公休與臨時休市自動帶入，也可以自己改。</span></div>
             <div class="gd-tool"><span class="k">② 需求與要訂(隻)</span><span>每個使用日要用多少隻，預設是系統預估，可以自己改；展開可看預估的依據，以及「參考：上次 11/12(四) 炸烤的實際叫貨」。下面接著算：合計需求(使用日 2 天以上才顯示) − 扣剩餘 ＝ 要訂。剩餘只在第一個使用日扣，可取消勾選。下單日當天已填打烊剩餘(打烊後下單)就扣當天的，否則扣前一個營業日的(例如「扣剩餘・11/15(日) 打烊剩餘」)；沒有紀錄就不扣。過了 20:00 還沒填當天剩餘時不扣，會提醒先填。</span></div>
             <div class="gd-tool"><span class="k">③ 實際訂購(公斤)</span><span>批發商用公斤叫貨，系統自動把隻數換成整數公斤(例如 腿(D5) 4 公斤)，可以微調，下面會顯示約等於幾隻。</span></div>
-            <div class="gd-tool"><span class="k">員工頁訂購</span><span>排班後台把員工的備料角色設成「雞肉」或「餅皮＋雞肉」，員工專區就會出現「🛒 訂購雞肉」：顯示今天起 2 個可下單日，今天的單只能改公斤再送出；下次的只能預覽。今天批發商休市時會請他聯絡管理者。送出後兩邊都鎖定，後台看得到訂購人。</span></div>
+            <div class="gd-tool"><span class="k">員工頁訂購</span><span>排班後台把員工的備料角色設成「雞肉」或「餅皮＋雞肉」，員工專區就會出現「🛒 訂購雞肉」：顯示今天起 2 個可下單日，今天的單只能改公斤再送出；下次的只能預覽。今天批發商休市時，會請員工聯絡管理者。送出後兩邊都鎖定，後台看得到訂購人。</span></div>
             <div class="gd-tool"><span class="k">直接開頁籤的網址</span><span>員工專區網址後面加 <b>?go=stock</b>(今日打烊剩餘)、<b>?go=dough</b>(餅皮推估)、<b>?go=chicken</b>(訂購雞肉)，登入後會直接跳到那一頁，可做成 QR code 貼在店裡。權限照舊：沒有餅皮／雞肉權限的人會停在我的班表。</span></div>
             <div class="gd-tool"><span class="k">確認後鎖定</span><span>按「確認已訂購」後只能看、不能改；真的要重開，可在最下方刪除。</span></div>
           </div>
@@ -907,7 +907,7 @@
         <div class="gd-sec">
           <h4>🧭 各頁在哪裡</h4>
           <div class="gd-tools">
-            <div class="gd-tool"><span class="k">🔑 登入與權限</span><span>用<b>員工編號＋PIN</b>登入(和員工專區同一組)。權限在〈排班後台 → 員工 → 編輯 → 備料後台權限〉設定：<b>管理者</b>可上傳報表、訂購、改設定；<b>檢視者</b>只能查看，不能匯出 CSV 或備份(畫面上方會顯示「👁 檢視模式」)；<b>檢視＋上傳報表</b>＝檢視者再加上傳銷售報表(已有報表的日子會先確認是否覆蓋，並記錄上傳者)；<b>無</b>則不能登入。目前登入的人和「登出」在左側選單最下面(手機在上方右邊，點名字)。</span></div>
+            <div class="gd-tool"><span class="k">🔑 登入與權限</span><span>用<b>員工編號＋PIN</b>登入(和員工專區同一組)。權限在〈排班後台 → 員工 → 編輯 → 備料後台權限〉設定：<b>檢視者</b>只能查看，不能匯出 CSV 或備份(畫面上方會顯示「👁 檢視模式」)；<b>檢視＋上傳報表</b>＝檢視者再加上傳銷售報表(已有報表的日子會先確認是否覆蓋，並記錄上傳者)；<b>無</b>則不能登入。目前登入的人和「登出」在左側選單最下面(手機在上方右邊，點名字)。</span></div>
             <div class="gd-tool"><span class="k">🏠 首頁</span><span>今日建議、訂購雞肉、上傳報表。</span></div>
             <div class="gd-tool"><span class="k">📅 月曆</span><span>雞肉使用／訂購月曆、餅皮月曆、推估準確度。月曆上綠色小標(例如「🍂秋分」)是節氣，只是標示；要標哪些節氣在〈設定 → 節氣標記〉勾選，預設是大暑、秋分、立冬、大寒。</span></div>
             <div class="gd-tool"><span class="k">📋 紀錄</span><span>員工打烊剩餘的填寫紀錄，可切換月份、新增(回填)、更正，會保留修改紀錄。</span></div>
@@ -1210,7 +1210,7 @@
   <!-- 管理者更正盤點彈窗(保留修改紀錄) -->
   <div id="stockEditBackdrop" class="modal-backdrop hidden">
     <div class="modal" style="width:min(440px,100%)">
-      <div class="modal-head"><div><h3 id="seTitle">更正盤點</h3><p id="seSub">管理者更正；會保留修改紀錄</p></div><button class="icon-btn" data-close="stockEditBackdrop">✕</button></div>
+      <div class="modal-head"><div><h3 id="seTitle">更正盤點</h3><p id="seSub">更正後會保留修改紀錄</p></div><button class="icon-btn" data-close="stockEditBackdrop">✕</button></div>
       <div class="modal-body">
         <label class="se-date-row hidden" id="seDateRow"><span>盤點日期</span><input class="input" id="seDate" type="date" /></label>
         <div class="se-note hidden" id="seNote"></div>

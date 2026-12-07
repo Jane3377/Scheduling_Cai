@@ -518,6 +518,8 @@ function renderStockToday(){
   stockSelDate=toDateKey(new Date());
   const el=byId("stockToday");if(el)el.innerHTML=t("📅 盤點日期：<b>{d}</b>(當日)",{d:formatDate(stockSelDate)});
 }
+// 後台操作者顯示：舊紀錄的「管理者」「後台管理者」一律顯示成「系統」
+const whoS=n=>String(n||"").replace(/^(後台)?管理者/,"系統");
 const stockNum=id=>{const el=byId(id);return el?Math.max(0,Math.floor(Number(el.value)||0)):0;};
 // 雞肉／餅皮各自是否已提交(回傳 {by,byName,at} 或 null)；相容舊版合併紀錄
 function chickenSub(rec){
@@ -540,7 +542,7 @@ function renderStockCards(){
   if(cEd&&cLk&&cBd){
     if(cSub){
       cEd.classList.add("hidden");cLk.classList.remove("hidden");
-      cLk.innerHTML=`<div class="sc-done"><b class="ck-leg">${t("腿")} ${rec.leg||0}</b>　<b class="ck-fil">${t("排")} ${rec.fil||0}</b>　<b class="ck-wing">${t("翅")} ${rec.wing||0}</b></div><div class="sc-who">${t("填寫人：")}<b>${cSub.byName||"？"}</b>・${fmtStockTime(cSub.at)}</div><div class="sc-hint">${t("已提交後不可重複填寫，如需更正請洽主管。")}</div>`;
+      cLk.innerHTML=`<div class="sc-done"><b class="ck-leg">${t("腿")} ${rec.leg||0}</b>　<b class="ck-fil">${t("排")} ${rec.fil||0}</b>　<b class="ck-wing">${t("翅")} ${rec.wing||0}</b></div><div class="sc-who">${t("填寫人：")}<b>${whoS(cSub.byName)||"？"}</b>・${fmtStockTime(cSub.at)}</div><div class="sc-hint">${t("已提交後不可重複填寫，如需更正請洽主管。")}</div>`;
       cBd.textContent=t("已提交");cBd.className="sc-badge done";
     }else{
       cEd.classList.remove("hidden");cLk.classList.add("hidden");
@@ -553,7 +555,7 @@ function renderStockCards(){
   if(dEd&&dLk&&dBd){
     if(dSub){
       dEd.classList.add("hidden");dLk.classList.remove("hidden");
-      dLk.innerHTML=`<div class="sc-done pz">${t("9吋")} ${t("厚")}<b>${rec.t9||0}</b>／${t("薄")}<b>${rec.s9||0}</b>　·　${t("12吋")} ${t("厚")}<b>${rec.t12||0}</b>／${t("薄")}<b>${rec.s12||0}</b></div><div class="sc-who">${t("填寫人：")}<b>${dSub.byName||"？"}</b>・${fmtStockTime(dSub.at)}</div><div class="sc-hint">${t("已提交後不可重複填寫，如需更正請洽主管。")}</div>`;
+      dLk.innerHTML=`<div class="sc-done pz">${t("9吋")} ${t("厚")}<b>${rec.t9||0}</b>／${t("薄")}<b>${rec.s9||0}</b>　·　${t("12吋")} ${t("厚")}<b>${rec.t12||0}</b>／${t("薄")}<b>${rec.s12||0}</b></div><div class="sc-who">${t("填寫人：")}<b>${whoS(dSub.byName)||"？"}</b>・${fmtStockTime(dSub.at)}</div><div class="sc-hint">${t("已提交後不可重複填寫，如需更正請洽主管。")}</div>`;
       dBd.textContent=t("已提交");dBd.className="sc-badge done";
     }else{
       dEd.classList.remove("hidden");dLk.classList.add("hidden");
@@ -665,7 +667,7 @@ function renderDoughLeft(){
   if(!k){el.innerHTML="";el.classList.add("hidden");return;}
   const r=stockDays[k],sub=doughSub(r);
   el.classList.remove("hidden");
-  el.innerHTML=`<div class="dl-h">📦 最近一次打烊剩餘<small>${formatDateZh(k)}・${sub.byName||"？"}填寫</small></div>
+  el.innerHTML=`<div class="dl-h">📦 最近一次打烊剩餘<small>${formatDateZh(k)}・${whoS(sub.byName)||"？"}填寫</small></div>
     <div class="dl-nums">${DOUGH_TYPES.map(t=>`<span><i>${DOUGH_LABEL[t]}</i><b>${Number(r[t])||0}</b></span>`).join("")}</div>`;
 }
 function renderDoughStaff(){
@@ -758,7 +760,7 @@ function renderChickenStaff(){
     if(c.type==="stop")return `<div class="oc-card"><div class="oc-h"><span class="oc-day">${CC.mdw(c.k)}</span><span class="oc-pill stop">🚚 休市</span></div>
       <div class="oc-stopbox">${c.sup.name}今天休市${c.off.note?`(${c.off.note})`:""}。<br><b>今天請聯絡管理者訂購。</b></div></div>`;
     if(c.type==="locked"){const o=c.order,by=o.orderedBy,staff=by&&by.via==="staff",kg=o.orderKg||{};
-      const lock=o.status!=="ordered"?`🔒 後台有尚未確認的訂購單，請洽管理者。`:staff?`🔒 <b>${by.name||"員工"}</b> ${ocTime(o.orderedAt)} 已送出訂購<br>如需修改，請洽管理者。`:`🔒 已由<b>${by&&by.name&&by.name!=="後台管理者"?by.name+"(後台)":"後台管理者"}</b>訂購${o.orderedAt?`(${ocTime(o.orderedAt)})`:""}`;
+      const lock=o.status!=="ordered"?`🔒 後台有尚未確認的訂購單，請洽管理者。`:staff?`🔒 <b>${by.name||"員工"}</b> ${ocTime(o.orderedAt)} 已送出訂購<br>如需修改，請洽管理者。`:`🔒 已由<b>${(()=>{const n=whoS(by&&by.name)||"系統";return n==="系統"?n:n+"(後台)";})()}</b>訂購${o.orderedAt?`(${ocTime(o.orderedAt)})`:""}`;
       return `<div class="oc-card"><div class="oc-h"><span class="oc-day">${title}</span><span class="oc-pill done">已訂購</span></div>
         <div class="oc-sub">${o.supplierName||""}<br>${ocDeliverLine(o.deliveryDay,o.useDays||[])}</div>
         ${ocNeed(ocOrderPcs(o,ctx),"已訂")}

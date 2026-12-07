@@ -8,7 +8,7 @@
  *    完全不碰 scheduler/main 與 shifts_/avail_，不影響排班。
  *  - 登入：員工編號＋PIN(員工資料在 scheduler/main.data.employees)，依「備料後台權限」prepAccess：
  *      edit＝管理者(可修改)、view＝檢視者(只能看)、none＝不能登入。
- *    備用登入：員工編號留空＋保底密碼(js/master-pin.js)＝管理者(畫面不提示)。排班後台的 PIN 不能登入備料後台(避免繞過員工權限)。
+ *    備用登入：員工編號留空＋保底密碼(js/master-pin.js)＝可修改，紀錄上記「系統」(畫面不提示)。員工權限只有 檢視者／檢視＋上傳報表。排班後台的 PIN 不能登入備料後台(避免繞過員工權限)。
  *    檢視模式是畫面層級的限制(另在 Firestore 寫入前再擋一次)，不是資料庫層級的權限。
  * =================================================================== */
 (function () {
@@ -46,10 +46,14 @@
   // 上傳銷售報表：管理者，或「檢視＋上傳報表」(其他一律跟檢視者一樣不能改)
   const canUpload = () => canEdit() || (!!prepAuth && prepAuth.access === "upload");
   const ACC_OK = (a) => a === "edit" || a === "upload" || a === "view";
+  // 員工的備料後台權限：只有 檢視者／檢視＋上傳報表(舊資料的「管理者」視為檢視＋上傳報表；可修改只能用備用登入)
+  const empAcc = (e) => { const a = e && e.prepAccess === "edit" ? "upload" : (e && e.prepAccess); return a === "upload" || a === "view" ? a : "none"; };
   let uploadWriting = false;   // 只有「寫入銷售報表」那一次寫入可以放行給上傳者
   function guardEdit() { if (canEdit()) return true; alert("👁 檢視模式不能修改或匯出資料。"); return false; }
   // 後台操作者姓名(記在盤點紀錄、訂購單)：員工登入用本人姓名；備用 PIN 登入記「管理者」
-  const actorName = () => (prepAuth && !prepAuth.owner ? prepAuth.name : "管理者");
+  const actorName = () => (prepAuth && !prepAuth.owner ? prepAuth.name : "系統");
+  // 顯示操作者名字：舊紀錄的「管理者」「後台管理者」一律顯示成「系統」
+  const whoName = (n) => String(n || "").replace(/^(後台)?管理者/, "系統");
   let viewYM = null;      // 目前顯示的月份 'YYYY-MM'
   let days = {};          // date → 記錄(目前顯示月份)
   let lastParse = null;   // 上傳解析暫存
@@ -294,7 +298,7 @@
     const s = currentStock();
     el.classList.remove("hidden");
     if (!s) { el.innerHTML = `📦 ⚠ ${CC.stockNoneMsg(CC.stockInfo(todayKey(), chkCtx()))}`; return; }
-    el.innerHTML = `📦 目前庫存　<b class="ck-leg big">腿${s.leg}</b>　<b class="ck-fil big">排${s.fil}</b>　<b class="ck-wing big">翅${s.wing}</b>　<small>(${mdw(s.date)}${s.byName ? " " + s.byName : ""} 盤點)</small>`;
+    el.innerHTML = `📦 目前庫存　<b class="ck-leg big">腿${s.leg}</b>　<b class="ck-fil big">排${s.fil}</b>　<b class="ck-wing big">翅${s.wing}</b>　<small>(${mdw(s.date)}${s.byName ? " " + whoName(s.byName) : ""} 盤點)</small>`;
   }
   let calMode = "use";   // "use"＝使用月曆；"order"＝叫貨月曆
   function render() {
@@ -520,11 +524,11 @@
     ref.get().then((snap) => {
       const ex = snap && snap.data && snap.data() && snap.data().days && snap.data().days[res.date];
       if (ex && ex.sales && Object.keys(ex.sales).length) {
-        const who = ex.uploadedBy && ex.uploadedBy.name ? ex.uploadedBy.name + " " : "";
+        const who = ex.uploadedBy && ex.uploadedBy.name ? whoName(ex.uploadedBy.name) + " " : "";
         if (!confirm(`${mdw(res.date)} 已經有報表(${who}${ex.uploadedAt ? fmtAt(ex.uploadedAt) + " " : ""}上傳)，確定要覆蓋嗎？`)) { $("uploadResult").innerHTML = `<div class="ck-err">已取消，沒有覆蓋 ${mdw(res.date)} 的報表。</div>`; return; }
       }
       // 只有自訂對照表才存當天 map；用預設時不存(並清掉可能殘留的舊 map)
-      const dayRec = { sales: res.sales, parts: res.parts, uploadedAt: Date.now(), uploadedBy: prepAuth && !prepAuth.owner ? { id: prepAuth.id, name: prepAuth.name } : { name: "管理者" } };
+      const dayRec = { sales: res.sales, parts: res.parts, uploadedAt: Date.now(), uploadedBy: prepAuth && !prepAuth.owner ? { id: prepAuth.id, name: prepAuth.name } : { name: "系統" } };
       dayRec.map = mapIsCustom() ? JSON.parse(JSON.stringify(partMap)) : firebase.firestore.FieldValue.delete();
       if (res.summary) dayRec.summary = res.summary;   // 全店營業額＋9吋/12吋比薩數量・金額
       if (res.dough) dayRec.dough = res.dough;         // 餅皮四類實際賣出(9厚/9薄/12厚/12薄)
@@ -538,8 +542,8 @@
   /* ---------- 記錄叫貨(叫貨單：批發商＋到貨日＋使用日＋狀態流程) ---------- */
   // 到貨與使用的一句話(後台、員工頁統一)：11/18(三) 到貨醃製，供 11/19(四)、11/20(五) 炸烤使用
   const deliverLine = (del, uses, bold) => { const b = (x) => bold ? `<b>${x}</b>` : x; return `${b(mdw(del))} 到貨醃製，供 ${b(uses.map(mdw).join("、") || "—")} 炸烤使用`; };
-  // 誰訂的：員工頁送出 → 員工名；後台確認 → 後台管理者
-  const orderedByText = (o) => { if (!o) return ""; const by = o.orderedBy; const t = o.orderedAt ? fmtAt(o.orderedAt) : ""; return (by && by.via === "staff") ? `${by.name || "員工"} ${t} 從員工頁訂購` : `${by && by.name && by.name !== "後台管理者" ? by.name + "(後台)" : "後台管理者"}${t ? " " + t : ""} 訂購`; };
+  // 誰訂的：員工頁送出 → 員工名；後台確認 → 登入者名字(備用登入＝系統)
+  const orderedByText = (o) => { if (!o) return ""; const by = o.orderedBy; const t = o.orderedAt ? fmtAt(o.orderedAt) : ""; return (by && by.via === "staff") ? `${by.name || "員工"} ${t} 從員工頁訂購` : `${(() => { const n = whoName(by && by.name) || "系統"; return n === "系統" ? n : n + "(後台)"; })()}${t ? " " + t : ""} 訂購`; };
   const numsPcsHTML = (o) => `<i>腿</i><b class="ck-leg">${o.leg}</b><i>隻</i> <i>排</i><b class="ck-fil">${o.fil}</b><i>隻</i> <i>翅</i><b class="ck-wing">${o.wing}</b><i>隻</i>`;
   const partLabel = (p) => CC.partLabel(p, chkCtx());
   const numsHTML = (o) => `<i>腿</i><b class="ck-leg">${o.leg}</b> <i>排</i><b class="ck-fil">${o.fil}</b> <i>翅</i><b class="ck-wing">${o.wing}</b>`;
@@ -637,7 +641,7 @@
     const s = currentStock();
     el.classList.remove("hidden");
     if (!s) { el.innerHTML = `📦 ⚠ ${CC.stockNoneMsg(CC.stockInfo(todayKey(), chkCtx()))}`; return; }
-    el.innerHTML = `📦 目前庫存(${mdw(s.date)}${s.byName ? " " + s.byName : ""} 盤點)：<b class="ck-leg">腿${s.leg}</b> <b class="ck-fil">排${s.fil}</b> <b class="ck-wing">翅${s.wing}</b>`;
+    el.innerHTML = `📦 目前庫存(${mdw(s.date)}${s.byName ? " " + whoName(s.byName) : ""} 盤點)：<b class="ck-leg">腿${s.leg}</b> <b class="ck-fil">排${s.fil}</b> <b class="ck-wing">翅${s.wing}</b>`;
   }
   function recomputeUseDays() {
     const f = orderForm, cand = candidateUseDays(f.orderDay, f.deliveryDay);
@@ -767,7 +771,7 @@
     const perDay = {}; f.useDays.forEach((u) => { const r = f.perDay[u] || {}; perDay[u] = { leg: Number(r.leg) || 0, fil: Number(r.fil) || 0, wing: Number(r.wing) || 0 }; });
     const ordYm = ymOf(f.orderDay), prev = orderForDay(f.orderDay);
     const order = { supplier: f.supplier, supplierName: sup.name, orderDay: f.orderDay, deliveryDay: f.deliveryDay, useDays: f.useDays.slice(), perDay: perDay, deductStock: (f.deductStock && stockRec) ? { leg: stockRec.leg, fil: stockRec.fil, wing: stockRec.wing, date: stockRec.date } : null, totalPieces: net, orderKg: kg, kgPieces: Object.fromEntries(PARTS3.map((p) => [p, kgToPieces(kg[p], p)])), status: confirmed ? "ordered" : "draft", createdAt: (prev && prev.createdAt) || Date.now(), updatedAt: Date.now() };
-    if (confirmed) { order.orderedAt = Date.now(); order.orderedBy = prepAuth && !prepAuth.owner ? { id: prepAuth.id, name: prepAuth.name, via: "admin" } : { name: "後台管理者", via: "admin" }; }
+    if (confirmed) { order.orderedAt = Date.now(); order.orderedBy = prepAuth && !prepAuth.owner ? { id: prepAuth.id, name: prepAuth.name, via: "admin" } : { name: "系統", via: "admin" }; }
     if (f.orderDay < todayKey()) order.backfill = true;   // 回填模式補建的過去訂購單
     if (isSpecialOrder(f)) order.special = true;           // 特殊單(手動指定到貨日／批發商休息日下單)：訂購月曆標「特殊」
     const DEL = firebase.firestore.FieldValue.delete();
@@ -881,7 +885,7 @@
           if (cr) {
             const cnt = { leg: Number(cr.leg) || 0, fil: Number(cr.fil) || 0, wing: Number(cr.wing) || 0 }, gap = sub(cnt, left);
             t += row("d3-act d3-chk", `帳上應剩<small class="ck-adj">＝ 差額(可用−賣)</small>`, left);
-            t += row("d3-act d3-chk", `實際盤點<small class="ck-adj">${mdw(k)} 打烊${cr.byName ? "・" + esc(cr.byName) : ""}</small>`, cnt);
+            t += row("d3-act d3-chk", `實際盤點<small class="ck-adj">${mdw(k)} 打烊${cr.byName ? "・" + esc(whoName(cr.byName)) : ""}</small>`, cnt);
             t += row("d3-act d3-chk d3-tot", "盤點差", gap, sgn);
             const less = PARTS3.filter((pp) => gap[pp] < 0).map((pp) => `${CC.PART_NAME[pp]}少了 ${-gap[pp]} 隻`), more = PARTS3.filter((pp) => gap[pp] > 0).map((pp) => `${CC.PART_NAME[pp]}多了 ${gap[pp]} 隻`);
             if (less.length) t += msg("d3-act d3-chk", `⚠ ${less.join("、")}：可能是損耗(員工餐、報廢)或盤點填錯。`);
@@ -894,7 +898,7 @@
       if (!o) html += `<div class="hint" style="margin:2px 2px 12px">這天尚未訂購。</div>`;
       else if (!u) html += `<div class="hint" style="margin:2px 2px 12px">這天尚未上傳銷售，還無法比對實際賣。</div>`;
     }
-    if (hasSales) html += `<div class="cmp-h">當日銷售明細(換算消耗)${rec.uploadedAt || rec.uploadedBy ? `<small class="ck-upby">${rec.uploadedBy && rec.uploadedBy.name ? esc(rec.uploadedBy.name) + " " : ""}${rec.uploadedAt ? fmtAt(rec.uploadedAt) + " " : ""}上傳</small>` : ""}</div>` + itemTable(rec.sales, rec.parts, rec.map);
+    if (hasSales) html += `<div class="cmp-h">當日銷售明細(換算消耗)${rec.uploadedAt || rec.uploadedBy ? `<small class="ck-upby">${rec.uploadedBy && rec.uploadedBy.name ? esc(whoName(rec.uploadedBy.name)) + " " : ""}${rec.uploadedAt ? fmtAt(rec.uploadedAt) + " " : ""}上傳</small>` : ""}</div>` + itemTable(rec.sales, rec.parts, rec.map);
     else if (isBiz) html += `<div class="empty-state">這天尚未上傳銷售。</div>`;
     $("detailBody").innerHTML = html;
     const go = $("detailGoOrder"); if (go) go.onclick = () => { hide("detailBackdrop"); const sr = rec.supplyRef; openOrderForm(sr ? sr.od : (orderDayFor(k) || k)); };
@@ -981,13 +985,13 @@
       let ok = false;
       if (pin && window.checkMasterPin) { unlocking = true; ok = await window.checkMasterPin(pin); unlocking = false; }
       if (!ok) return err("請輸入員工編號與 PIN 碼。");
-      setAuth({ id: "owner", name: "管理者", access: "edit", owner: true });
+      setAuth({ id: "owner", name: "系統", access: "edit", owner: true });
     } else {
       if (db && !mainLoaded) return err("資料載入中，請稍候再試。");
       const e = employees.find((x) => x && x.active && String(x.employeeNo || "").toUpperCase() === no);
       if (!e) return err("找不到此員工編號，如有疑問請洽管理者。");
       if ((e.pin || "0000") !== pin) return err("PIN 碼不正確，如有疑問請洽管理者。");
-      const acc = ACC_OK(e.prepAccess) ? e.prepAccess : "none";
+      const acc = empAcc(e);
       if (acc === "none") return err("你沒有備料後台的權限，請洽管理者。");
       setAuth({ id: e.id, name: e.name, access: acc, owner: false });
     }
@@ -1008,7 +1012,7 @@
   function revalidateAuth() {
     if (!prepAuth || prepAuth.owner) return;
     const e = employees.find((x) => x && x.id === prepAuth.id);
-    const acc = e && e.active && ACC_OK(e.prepAccess) ? e.prepAccess : "none";
+    const acc = e && e.active ? empAcc(e) : "none";
     if (acc === "none") { logout(); alert("你的備料後台權限已被取消，請洽管理者。"); return; }
     if (acc !== prepAuth.access || e.name !== prepAuth.name) setAuth({ id: e.id, name: e.name, access: acc, owner: false });
   }
@@ -1397,8 +1401,8 @@
     // 表格(平板／電腦)
     tbl.innerHTML = head + `<tbody>${info.map(({ k, r, hc, hd, cb, dbm, edTag, date }) => {
       const same = cb && dbm && cb.byName === dbm.byName && cb.at === dbm.at;
-      const who = same ? `<b>${esc(cb.byName || "？")}</b><span class="rf-t">${fmtAt(cb.at)}</span>`
-        : `${cb ? `<span class="rf-l">🍗 <b>${esc(cb.byName || "？")}</b> <span class="rf-t">${fmtAt(cb.at)}</span></span>` : ""}${dbm ? `<span class="rf-l">🍕 <b>${esc(dbm.byName || "？")}</b> <span class="rf-t">${fmtAt(dbm.at)}</span></span>` : ""}` || "—";
+      const who = same ? `<b>${esc(whoName(cb.byName) || "？")}</b><span class="rf-t">${fmtAt(cb.at)}</span>`
+        : `${cb ? `<span class="rf-l">🍗 <b>${esc(whoName(cb.byName) || "？")}</b> <span class="rf-t">${fmtAt(cb.at)}</span></span>` : ""}${dbm ? `<span class="rf-l">🍕 <b>${esc(whoName(dbm.byName) || "？")}</b> <span class="rf-t">${fmtAt(dbm.at)}</span></span>` : ""}` || "—";
       return `<tr><td class="rd">${date}${edTag}</td><td class="rw">${who}</td><td class="sep rl">${v(r, "leg", hc)}</td><td class="rf">${v(r, "fil", hc)}</td><td class="rwg">${v(r, "wing", hc)}</td><td class="sep rp">${v(r, "t9", hd)}</td><td class="rp">${v(r, "s9", hd)}</td><td class="rp">${v(r, "t12", hd)}</td><td class="rp">${v(r, "s12", hd)}</td><td class="sep"><button type="button" class="rec-edit edit-only" data-edit="${k}">✏️</button></td></tr>`;
     }).join("")}</tbody>`;
     // 小卡(手機)：每天一張，雞肉／餅皮各一行
@@ -1406,9 +1410,9 @@
     cards.innerHTML = info.map(({ k, r, hc, hd, cb, dbm, edTag, date }) => `
       <div class="rc-card">
         <div class="rc-h"><span class="rc-d">${date}</span>${edTag}<button type="button" class="rec-edit edit-only" data-edit="${k}">✏️ 更正</button></div>
-        <div class="rc-sec"><div class="rc-who">🍗 雞肉${cb ? `・${esc(cb.byName || "？")} <span>${fmtAt(cb.at)}</span>` : ""}</div>
+        <div class="rc-sec"><div class="rc-who">🍗 雞肉${cb ? `・${esc(whoName(cb.byName) || "？")} <span>${fmtAt(cb.at)}</span>` : ""}</div>
           ${hc ? `<div class="rc-nums">${num("腿", Number(r.leg) || 0, "rl")}${num("排", Number(r.fil) || 0, "rf")}${num("翅", Number(r.wing) || 0, "rwg")}</div>` : `<div class="rc-none">未填寫</div>`}</div>
-        <div class="rc-sec"><div class="rc-who">🍕 餅皮${dbm ? `・${esc(dbm.byName || "？")} <span>${fmtAt(dbm.at)}</span>` : ""}</div>
+        <div class="rc-sec"><div class="rc-who">🍕 餅皮${dbm ? `・${esc(whoName(dbm.byName) || "？")} <span>${fmtAt(dbm.at)}</span>` : ""}</div>
           ${hd ? `<div class="rc-nums">${num("9厚", Number(r.t9) || 0)}${num("9薄", Number(r.s9) || 0)}${num("12厚", Number(r.t12) || 0)}${num("12薄", Number(r.s12) || 0)}</div>` : `<div class="rc-none">未填寫</div>`}</div>
       </div>`).join("");
     [tbl, cards].forEach((box) => box.querySelectorAll("button[data-edit]").forEach((b) => b.onclick = () => openStockEdit(b.dataset.edit)));
@@ -1426,7 +1430,7 @@
     setPart("seChkOn", hc); setPart("seDghOn", hd);
     const add = stockEditMode === "add";
     $("seTitle").textContent = add ? "新增盤點紀錄" : `更正盤點 · ${mdw(k)}`;
-    $("seSub").textContent = add ? "回填員工漏填的剩餘量；會保留紀錄" : "管理者更正；會保留修改紀錄";
+    $("seSub").textContent = add ? "回填員工漏填的剩餘量；會保留紀錄" : "更正後會保留修改紀錄";
     const note = $("seNote"), closedTxt = isClosed(k) ? "這天是公休日。" : "";
     note.textContent = (add && any) ? `${mdw(k)} 已經有紀錄，儲存會變成「更正」(保留修改紀錄)。${closedTxt}` : closedTxt;
     note.classList.toggle("hidden", !note.textContent);
@@ -1469,8 +1473,8 @@
     const box = $("seHist"); if (!box) return;
     const cb = recChickenBy(r), dbm = recDoughBy(r), ed = (r && r.edits) || [];
     const nv = (o, keys) => (o && keys.some((k) => o[k] != null)) ? keys.map((k) => o[k] != null ? o[k] : 0).join("/") : "—";
-    let html = `<div class="se-orig">原始填寫：${cb ? `🍗 ${esc(cb.byName || "？")} ${fmtAt(cb.at)}　` : ""}${dbm ? `🍕 ${esc(dbm.byName || "？")} ${fmtAt(dbm.at)}` : ""}${(!cb && !dbm) ? "—" : ""}</div>`;
-    if (ed.length) html += `<div class="se-hist-h">修改紀錄(${ed.length})</div>` + ed.slice().reverse().map((e) => `<div class="se-hist-row">${fmtAt(e.at)}　<b>${esc(e.byName || "管理者")}</b>${e.type === "add" ? " 新增" : ""}　🍗 ${nv(e.after, ["leg", "fil", "wing"])}・🍕 ${nv(e.after, ["t9", "s9", "t12", "s12"])}</div>`).join("");
+    let html = `<div class="se-orig">原始填寫：${cb ? `🍗 ${esc(whoName(cb.byName) || "？")} ${fmtAt(cb.at)}　` : ""}${dbm ? `🍕 ${esc(whoName(dbm.byName) || "？")} ${fmtAt(dbm.at)}` : ""}${(!cb && !dbm) ? "—" : ""}</div>`;
+    if (ed.length) html += `<div class="se-hist-h">修改紀錄(${ed.length})</div>` + ed.slice().reverse().map((e) => `<div class="se-hist-row">${fmtAt(e.at)}　<b>${esc(whoName(e.byName) || "系統")}</b>${e.type === "add" ? " 新增" : ""}　🍗 ${nv(e.after, ["leg", "fil", "wing"])}・🍕 ${nv(e.after, ["t9", "s9", "t12", "s12"])}</div>`).join("");
     box.innerHTML = html;
   }
   // 刪除整筆盤點紀錄(雞肉＋餅皮、填寫人與修改紀錄一起刪)，需再確認；刪除後無法復原
@@ -1517,7 +1521,7 @@
     const rows = [["日期", "星期", "填寫人", "填寫時間", "剩餘腿", "剩餘排", "剩餘翅", "餅皮9厚", "餅皮9薄", "餅皮12厚", "餅皮12薄"]];
     keys.forEach((k) => { const r = data[k] || {}, d = parseKey(k);
       const c = hasChickenRec(r), g = hasDoughRec(r), v = (key, has) => has ? (Number(r[key]) || 0) : "";   // 沒填的部分留空(不當 0)
-      rows.push([k, DOW[d.getDay()], r.byName || "", r.at ? fmtAt(r.at) : "", v("leg", c), v("fil", c), v("wing", c), v("t9", g), v("s9", g), v("t12", g), v("s12", g)]);
+      rows.push([k, DOW[d.getDay()], whoName(r.byName), r.at ? fmtAt(r.at) : "", v("leg", c), v("fil", c), v("wing", c), v("t9", g), v("s9", g), v("t12", g), v("s12", g)]);
     });
     downloadCSV(`盤點紀錄_${recYM || ymOf(todayKey())}.csv`, rows);
   }
@@ -2085,7 +2089,7 @@
     // 還原登入：同分頁已登入過(prepAuth)；排班後台解鎖不會自動登入備料後台
     try {
       const saved = JSON.parse(sessionStorage.getItem("prepAuth") || "null");
-      if (saved && saved.name && ACC_OK(saved.access)) { prepAuth = saved; applyAccess(); enterApp(); }
+      if (saved && saved.name && ACC_OK(saved.access)) { if (saved.owner) saved.name = "系統"; prepAuth = saved; applyAccess(); enterApp(); }
     } catch (e) {}
     const haveCfg = typeof firebase !== "undefined" && typeof firebaseConfig !== "undefined" && firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId;
     if (!haveCfg || !window.firebase) { setBadge("local"); render(); return; }
