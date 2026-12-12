@@ -1,0 +1,15 @@
+{
+  "name": "蔡叔叔主管排班",
+  "short_name": "主管排班",
+  "id": "./admin26.html",
+  "start_url": "./admin26.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f3f0",
+  "theme_color": "#b94b2f",
+  "icons": [
+    { "src": "icons/icon_admin_192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon_admin_512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon_admin_maskable_512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
